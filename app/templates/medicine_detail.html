@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}{{ medicine.code }}{% endblock %}
+{% block page_heading %}{{ medicine.name }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <span class="badge bg-primary-subtle text-primary">{{ medicine.code }}</span>
+    <span class="badge bg-light text-dark border">{{ medicine.category }}</span>
+    <span class="badge bg-info-subtle text-info-emphasis">{{ medicine.storage_condition }}</span>
+    <span class="text-muted ms-2 small">{{ medicine.dosage_form }} • ${{ "%.2f"|format(medicine.unit_cost) }}/{{ medicine.unit }}</span>
+  </div>
+  <a href="{{ url_for('inventory.inventory') }}" class="btn btn-sm btn-outline-secondary">&larr; Back to Inventory</a>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="mg-card h-100">
+      <div class="mg-card-header">
+        <h6 class="mb-0 fw-bold">Simulated Daily Consumption History by Facility</h6>
+      </div>
+      <div class="p-3">
+        <div class="chart-container">
+          <canvas id="medicineConsumptionChart" data-medicine-id="{{ medicine.id }}"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="mg-card h-100 p-3">
+      <h6 class="fw-bold mb-2">Medicine Specifications</h6>
+      <table class="table table-sm mb-3">
+        <tr><th class="text-muted">Generic Name</th><td>{{ medicine.generic_name }}</td></tr>
+        <tr><th class="text-muted">Essential List</th><td>{{ "Yes" if medicine.is_essential else "No" }}</td></tr>
+        <tr><th class="text-muted">Unit Cost</th><td>${{ "%.2f"|format(medicine.unit_cost) }} / {{ medicine.unit }}</td></tr>
+        <tr><th class="text-muted">Near-Expiry Batches</th><td>{{ expiry_data.counts.total_near_expiry }}</td></tr>
+        <tr><th class="text-muted">Expired Batches</th><td>{{ expiry_data.counts.expired }}</td></tr>
+      </table>
+      <p class="small text-muted mb-0">{{ medicine.description or "Simulated essential medicine item." }}</p>
+    </div>
+  </div>
+</div>
+
+<div class="mg-card mb-4">
+  <div class="mg-card-header">
+    <h6 class="mb-0 fw-bold">Facility-by-Facility Stockout Intelligence</h6>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-mg mb-0">
+      <thead>
+        <tr>
+          <th>Facility</th>
+          <th>Usable Stock</th>
+          <th>Safety Stock</th>
+          <th>Avg / Forecast Daily</th>
+          <th>Days Remaining</th>
+          <th>Reorder Point</th>
+          <th>Risk</th>
+          <th>AI Brief</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in predictions %}
+        <tr>
+          <td class="fw-semibold"><a href="{{ url_for('inventory.facility_detail', facility_id=p.facility_id) }}" class="text-decoration-none">{{ p.facility_code }}</a></td>
+          <td>{{ p.usable_stock }} {{ p.unit }} {% if p.expired_stock > 0 %}<small class="text-danger">({{ p.expired_stock }} exp excl.)</small>{% endif %}</td>
+          <td>{{ p.safety_stock }}</td>
+          <td>{{ "%.2f"|format(p.avg_daily_consumption) }} / <strong>{{ "%.2f"|format(p.forecast_daily_demand) }}</strong></td>
+          <td>{{ p.days_remaining if p.days_remaining is not none else 'N/A' }}</td>
+          <td>{{ "%.1f"|format(p.reorder_point) }}</td>
+          <td><span class="badge-risk badge-{{ p.risk_level|lower }}">{{ p.risk_level }}</span></td>
+          <td><a href="{{ url_for('intelligence.ai_center', facility_id=p.facility_id, medicine_id=medicine.id) }}" class="btn btn-sm btn-outline-primary">Explain</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="mg-card">
+  <div class="mg-card-header">
+    <h6 class="mb-0 fw-bold">Active &amp; Expired Batches (FEFO Ordered)</h6>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-mg mb-0">
+      <thead>
+        <tr>
+          <th>Batch #</th>
+          <th>Facility</th>
+          <th>Quantity</th>
+          <th>Expiry Date</th>
+          <th>Status</th>
+          <th>Inspect</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in batches %}
+        {% set dte = b.days_to_expiry(today) %}
+        <tr>
+          <td class="fw-semibold">{{ b.batch_number }}</td>
+          <td>{{ b.facility.code }}</td>
+          <td>{{ b.quantity }} {{ medicine.unit }}</td>
+          <td>{{ b.expiry_date }} ({{ dte }}d)</td>
+          <td>
+            {% if b.status == 'active' and dte > 0 %}
+              <span class="badge-risk badge-low">Usable</span>
+            {% else %}
+              <span class="badge-risk badge-critical">Expired / Quarantined</span>
+            {% endif %}
+          </td>
+          <td><button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#batchDetailModal" data-batch-id="{{ b.id }}">Details</button></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

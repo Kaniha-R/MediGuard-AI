@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Demo Entry{% endblock %}
+{% block auth_content %}
+<div class="min-vh-100 d-flex align-items-center justify-content-center p-3" style="background: linear-gradient(135deg, #0c2240 0%, #103a5c 50%, #0d9488 100%);">
+  <div class="card shadow-lg border-0 rounded-4 overflow-hidden" style="max-width: 920px; width: 100%;">
+    <div class="row g-0">
+      <div class="col-md-5 p-4 p-lg-5 text-white d-flex flex-column justify-content-between" style="background: linear-gradient(180deg, #0c2240 0%, #091a32 100%);">
+        <div>
+          <div class="d-flex align-items-center gap-2 mb-4">
+            <svg width="40" height="40" viewBox="0 0 36 36" fill="none">
+              <rect width="36" height="36" rx="10" fill="#0d9488"/>
+              <path d="M18 6L28 10.5V17.5C28 23.6 23.7 28.9 18 30.5C12.3 28.9 8 23.6 8 17.5V10.5L18 6Z" stroke="#ffffff" stroke-width="2" fill="rgba(255,255,255,0.12)"/>
+              <path d="M12.5 18.5H15.5L17.2 14.5L19.5 22L21.3 18.5H23.8" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <div>
+              <h4 class="mb-0 fw-bold">MediGuard AI</h4>
+              <small class="text-info">Healthcare Supply Intelligence</small>
+            </div>
+          </div>
+          <h5 class="fw-semibold mb-3">Prevent Medicine Stockouts Before They Happen</h5>
+          <p class="small text-light opacity-75 mb-4">
+            Predict facility-level demand, enforce FEFO expiry governance, match surplus inventory to shortages, and generate explainable procurement plans.
+          </p>
+          <div class="p-3 rounded-3" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15);">
+            <div class="small fw-semibold text-warning mb-1">Simulated Prototype Notice</div>
+            <div class="small opacity-75">
+              This demo uses simulated multi-facility inventory and consumption records. Login below is for hackathon demonstration only (not production authentication).
+            </div>
+          </div>
+        </div>
+        <div class="small text-white-50 mt-4">
+          Demo Scenario Pre-loaded: Facilities A, B, C &amp; Medicines X, Y, Z
+        </div>
+      </div>
+
+      <div class="col-md-7 p-4 p-lg-5 bg-white">
+        <h4 class="fw-bold text-dark mb-1">Enter Demo Workspace</h4>
+        <p class="text-muted small mb-4">Select a demo role to explore MediGuard AI with pre-seeded simulated supply-chain data.</p>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            {% for category, message in messages %}
+              <div class="alert alert-{{ category }} py-2 small">{{ message }}</div>
+            {% endfor %}
+          {% endif %}
+        {% endwith %}
+
+        <form method="post" action="{{ url_for('main.login', next=request.args.get('next')) }}" data-loading="1">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Select Demo Role</label>
+            <div class="d-grid gap-2">
+              {% for key, profile in demo_roles.items() %}
+              <label class="border rounded-3 p-3 d-flex align-items-start gap-3" style="cursor: pointer;">
+                <input class="form-check-input mt-1" type="radio" name="role_key" value="{{ key }}" {% if key == 'admin' %}checked{% endif %}>
+                <div>
+                  <div class="fw-semibold text-dark">{{ profile.role }}</div>
+                  <div class="small text-muted">
+                    {% if profile.can_write %}
+                      Full access: manage facilities, batches, dispense FEFO, approve/complete transfers, &amp; procurement.
+                    {% else %}
+                      Inspection access: view predictions, AI explanations, &amp; download CSV reports (mutations disabled).
+                    {% endif %}
+                  </div>
+                </div>
+              </label>
+              {% endfor %}
+            </div>
+          </div>
+
+          <div class="mb-4">
+            <label class="form-label fw-semibold small">Operator Display Name (Optional)</label>
+            <input type="text" name="display_name" class="form-control" placeholder="e.g., Hackathon Judge / Supply Officer">
+          </div>
+
+          <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">
+            Launch MediGuard AI Dashboard
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

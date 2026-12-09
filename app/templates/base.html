@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}MediGuard AI{% endblock %} — Medicine Supply &amp; Shortage Intelligence</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+<body>
+{% if demo_user %}
+<div class="mg-wrapper">
+  <!-- Sidebar Navigation -->
+  <aside id="mgSidebar" class="mg-sidebar">
+    <div class="mg-brand d-flex align-items-center gap-2">
+      <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <rect width="36" height="36" rx="10" fill="#0d9488"/>
+        <path d="M18 6L28 10.5V17.5C28 23.6 23.7 28.9 18 30.5C12.3 28.9 8 23.6 8 17.5V10.5L18 6Z" stroke="#ffffff" stroke-width="2" fill="rgba(255,255,255,0.12)"/>
+        <path d="M12.5 18.5H15.5L17.2 14.5L19.5 22L21.3 18.5H23.8" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div>
+        <div class="mg-brand-title">MediGuard AI</div>
+        <div class="mg-brand-sub">Supply Intelligence</div>
+      </div>
+    </div>
+
+    <div class="mg-nav-section">Overview</div>
+    <a class="mg-nav-link {% if request.endpoint == 'main.dashboard' %}active{% endif %}" href="{{ url_for('main.dashboard') }}">
+      <svg class="mg-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+      Dashboard
+    </a>
+    <a class="mg-nav-link {% if request.endpoint in ['inventory.facilities', 'inventory.facility_detail'] %}active{% endif %}" href="{{ url_for('inventory.facilities') }}">
+      <svg class="mg-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9h1"/><path d="M9 13h1"/><path d="M9 17h1"/></svg>
+      Facilities
+    </a>
+    <a class="mg-nav-link {% if request.endpoint in ['inventory.inventory', 'inventory.medicine_detail'] %}active{% endif %}" href="{{ url_for('inventory.inventory') }}">
+      <svg class="mg-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96 12 12.01l8.73-5.05"/><path d="M12 22.08V12"/></svg>
+      Inventory &amp; Batches
+    </a>
+
+    <div class="mg-nav-section">Intelligence &amp; Actions</div>
+    <a class="mg-nav-link {% if request.endpoint == 'intelligence.predictions' %}active{% endif %}" href="{{ url_for('intelligence.predictions') }}">
+      <svg class="mg-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+      Stockout Predictions
+    </a>
+    <a class="mg-nav-link {% if request.endpoint == 'intelligence.expiry' %}active{% endif %}" href="{{ url_for('intelligence.expiry') }}">
+      <svg class="mg-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      Expiry Intelligence
+    </a>
+    <a class="mg-nav-link {% if request.endpoint == 'intelligence.redistribution' %}active{% endif %}" href="{{ url_for('intelligence.redistribution') }}">
+      <svg class="mg-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3v4h4"/><path d="M3 13a9 9 0 0 1 14-7.4L21 7"/><path d="M7 21v-4H3"/><path d="M21 11a9 9 0 0 1-14 7.4L3 17"/></svg>
+      Redistribution Center
+    </a>
+    <a class="mg-nav-link {% if request.endpoint == 'intelligence.procurement' %}active{% endif %}" href="{{ url_for('intelligence.procurement') }}">
+      <svg class="mg-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m9 14 2 2 4-4"/></svg>
+      Procurement Planner
+    </a>
+    <a class="mg-nav-link {% if request.endpoint == 'intelligence.ai_center' %}active{% endif %}" href="{{ url_for('intelligence.ai_center') }}">
+      <svg class="mg-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a4 4 0 0 1 4 4v2h2a4 4 0 0 1 0 8h-2v2a4 4 0 0 1-8 0v-2H6a4 4 0 0 1 0-8h2V6a4 4 0 0 1 4-4z"/></svg>
+      AI Decision Center
+    </a>
+
+    <div class="mg-nav-section">Operations</div>
+    <a class="mg-nav-link {% if request.endpoint == 'intelligence.reports' %}active{% endif %}" href="{{ url_for('intelligence.reports') }}">
+      <svg class="mg-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+      Reports &amp; Exports
+    </a>
+    <a class="mg-nav-link {% if request.endpoint == 'main.settings' %}active{% endif %}" href="{{ url_for('main.settings') }}">
+      <svg class="mg-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.74 0-1.25.4-1.51 1z"/></svg>
+      Settings &amp; About
+    </a>
+
+    <div class="mt-auto p-3 border-top border-secondary border-opacity-25 small">
+      <div class="text-white-50 mb-1">Active Demo Profile</div>
+      <div class="fw-semibold text-white text-truncate">{{ demo_user.display_name }}</div>
+      <div class="mt-2 d-flex gap-2">
+        <a href="{{ url_for('main.login') }}" class="btn btn-sm btn-outline-light flex-grow-1">Switch Role</a>
+        <form method="post" action="{{ url_for('main.logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-sm btn-outline-warning">Exit</button>
+        </form>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <div class="mg-main">
+    <header class="mg-topbar">
+      <div class="d-flex align-items-center gap-2">
+        <button id="sidebarToggle" class="btn btn-sm btn-outline-secondary d-lg-none" type="button">Menu</button>
+        <h5 class="mb-0 fw-bold text-dark">{% block page_heading %}MediGuard AI{% endblock %}</h5>
+      </div>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <span class="mg-sim-pill" title="Decision-support prototype using simulated data only">
+          <span>&#9888;</span> Simulated Data Prototype
+        </span>
+        {% if demo_user.can_write %}
+        <form method="post" action="{{ url_for('main.reset_demo') }}" class="d-inline" data-loading="1"
+              onsubmit="return confirm('Reset all inventory, consumption, and proposals to the seeded Demo Scenario (Facilities A/B/C & Medicines X/Y/Z)?');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ request.path }}">
+          <button type="submit" class="btn btn-sm btn-outline-primary fw-semibold">
+            Reset Demo Scenario
+          </button>
+        </form>
+        {% endif %}
+      </div>
+    </header>
+
+    <main class="mg-content">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category }} alert-dismissible fade show shadow-sm" role="alert">
+              {{ message }}
+              <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      {% block content %}{% endblock %}
+    </main>
+
+    <footer class="px-4 py-3 border-top bg-white text-muted small d-flex flex-wrap justify-content-between gap-2">
+      <span><strong>MediGuard AI</strong> — Intelligent Medicine Supply &amp; Shortage Prediction Platform</span>
+      <span>Decision-Support Prototype • Simulated Data Only • Not for Real Clinical or Hospital Deployment</span>
+    </footer>
+  </div>
+</div>
+{% else %}
+  {% block auth_content %}{% endblock %}
+{% endif %}
+
+<!-- Batch Details Modal -->
+<div class="modal fade" id="batchDetailModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">Batch Inspection</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body" id="batchDetailBody"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Action Confirmation Modal -->
+<div class="modal fade" id="actionConfirmModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form id="actionConfirmForm" method="post" action="" data-loading="1">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="status" id="actionConfirmStatus" value="">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold" id="actionConfirmTitle">Confirm Action</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <p id="actionConfirmMessage" class="mb-3"></p>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Optional Audit Note</label>
+            <input type="text" name="note" class="form-control form-control-sm" placeholder="e.g., Verified cold-chain transport availability">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" id="actionConfirmSubmit" class="btn btn-primary">Confirm</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+{% block extra_scripts %}{% endblock %}
+</body>
+</html>

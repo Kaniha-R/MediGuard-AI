@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}AI Decision Center{% endblock %}
+{% block page_heading %}AI Decision Intelligence Center{% endblock %}
+
+{% block content %}
+<div class="mg-card p-3 mb-4">
+  <form method="get" action="{{ url_for('intelligence.ai_center') }}" class="row g-2 align-items-end">
+    <div class="col-md-4">
+      <label class="form-label small fw-semibold mb-1">Facility</label>
+      <select name="facility_id" class="form-select form-select-sm">
+        {% for f in facilities %}
+        <option value="{{ f.id }}" {% if selected_facility_id == f.id %}selected{% endif %}>{{ f.code }} — {{ f.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label small fw-semibold mb-1">Medicine</label>
+      <select name="medicine_id" class="form-select form-select-sm">
+        {% for m in medicines %}
+        <option value="{{ m.id }}" {% if selected_medicine_id == m.id %}selected{% endif %}>{{ m.code }} — {{ m.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <div class="form-check mb-1">
+        <input class="form-check-input" type="checkbox" name="use_gemini" value="1" id="geminiToggle" {% if use_gemini %}checked{% endif %}>
+        <label class="form-check-label small" for="geminiToggle">
+          Optional Gemini API
+          {% if gemini_configured %}<span class="text-success">(Configured)</span>{% else %}<span class="text-muted">(Offline/Unset)</span>{% endif %}
+        </label>
+      </div>
+    </div>
+    <div class="col-md-2 d-grid">
+      <button type="submit" class="btn btn-primary btn-sm fw-semibold">Generate Brief</button>
+    </div>
+  </form>
+</div>
+
+{% if brief %}
+<div class="row g-4">
+  <!-- Left: Verified Computed Facts -->
+  <div class="col-lg-6">
+    <div class="mg-facts-box h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-bold mb-0 text-dark">1. Verified Computed Facts (Deterministic Math)</h6>
+        <span class="badge bg-dark">Audited Calculations</span>
+      </div>
+      <table class="table table-sm mb-3">
+        <tr><th class="text-muted">Facility</th><td class="fw-semibold">{{ brief.computed_facts.facility }}</td></tr>
+        <tr><th class="text-muted">Medicine</th><td class="fw-semibold">{{ brief.computed_facts.medicine }}</td></tr>
+        <tr><th class="text-muted">Usable Stock</th><td class="fw-bold">{{ brief.computed_facts.usable_stock }} <small class="text-danger">(Expired excl: {{ brief.computed_facts.expired_stock_excluded }})</small></td></tr>
+        <tr><th class="text-muted">Safety Stock</th><td>{{ brief.computed_facts.safety_stock }}</td></tr>
+        <tr><th class="text-muted">Historical Avg</th><td>{{ brief.computed_facts.avg_daily_consumption }}</td></tr>
+        <tr><th class="text-muted">Forecast Demand</th><td>{{ brief.computed_facts.forecast_daily_demand }}</td></tr>
+        <tr><th class="text-muted">Days Remaining</th><td class="fw-bold">{{ brief.computed_facts.days_remaining }}</td></tr>
+        <tr><th class="text-muted">Risk Level</th><td><span class="badge-risk badge-{{ brief.computed_facts.risk_level|lower }}">{{ brief.computed_facts.risk_level }}</span></td></tr>
+        <tr><th class="text-muted">Reorder Point</th><td>{{ brief.computed_facts.reorder_point }}</td></tr>
+        <tr><th class="text-muted">Recommended Order</th><td>{{ brief.computed_facts.recommended_procurement_qty }}</td></tr>
+        <tr><th class="text-muted">Near-Expiry Risk</th><td>{{ brief.computed_facts.near_expiry_batches_count }} batches ({{ brief.computed_facts.estimated_unused_before_expiry }} est. unused)</td></tr>
+      </table>
+
+      <div class="small bg-white border rounded p-2">
+        <div class="fw-bold mb-1">Formula Traceability:</div>
+        <div>&bull; {{ brief.formula_breakdown.days_remaining_formula }}</div>
+        <div>&bull; {{ brief.formula_breakdown.lead_time_demand_formula }}</div>
+        <div>&bull; {{ brief.formula_breakdown.reorder_point_formula }}</div>
+        <div>&bull; Procurement: {{ brief.procurement_breakdown.recommended_qty }}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: AI Decision Explanation -->
+  <div class="col-lg-6">
+    <div class="mg-ai-box h-100 d-flex flex-column">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="fw-bold mb-0" style="color: #0f766e;">2. AI Decision Explanation &amp; Action Plan</h6>
+        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">{{ brief.engine_source }}</span>
+      </div>
+
+      {% if brief.gemini_note %}
+      <div class="alert alert-warning py-1 px-2 small mb-2">{{ brief.gemini_note }}</div>
+      {% endif %}
+
+      <h5 class="fw-bold text-dark mt-1">{{ brief.headline }}</h5>
+      <p class="mb-3">{{ brief.summary }}</p>
+
+      <h6 class="fw-bold small text-uppercase text-muted">Key Risk Drivers</h6>
+      <ul class="small mb-3">
+        {% for d in brief.drivers %}
+        <li class="mb-1">{{ d }}</li>
+        {% endfor %}
+      </ul>
+
+      <h6 class="fw-bold small text-uppercase text-muted">Recommended Operational Actions</h6>
+      <ul class="small mb-3">
+        {% for a in brief.recommended_actions %}
+        <li class="mb-1 fw-semibold text-dark">{{ a }}</li>
+        {% endfor %}
+      </ul>
+
+      {% if brief.computed_facts.active_transfer_proposals %}
+      <div class="bg-white border rounded p-2 small mb-3">
+        <div class="fw-bold mb-1">Active Redistribution Links:</div>
+        {% for t in brief.computed_facts.active_transfer_proposals %}
+        <div>&bull; <strong>{{ t.code }}</strong> ({{ t.direction }}): {{ t.route }} — {{ t.qty }} units [{{ t.status|title }}]</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <div class="mt-auto small text-muted border-top pt-2">
+        {{ brief.is_simulated_notice }}
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

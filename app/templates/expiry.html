@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}Expiry Intelligence{% endblock %}
+{% block page_heading %}Medicine Expiry &amp; FEFO Intelligence{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-2">
+    <a href="{{ url_for('intelligence.expiry', bucket='expired') }}" class="text-decoration-none">
+      <div class="mg-kpi-card mg-accent-critical">
+        <div class="mg-kpi-label">Expired</div>
+        <div class="mg-kpi-value text-danger">{{ expiry_data.counts.expired }}</div>
+        <div class="mg-kpi-sub">${{ "{:,.2f}".format(expiry_data.total_expired_value) }}</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-md-2">
+    <a href="{{ url_for('intelligence.expiry', bucket='within_7') }}" class="text-decoration-none">
+      <div class="mg-kpi-card mg-accent-critical">
+        <div class="mg-kpi-label">1–7 Days</div>
+        <div class="mg-kpi-value">{{ expiry_data.counts.within_7 }}</div>
+        <div class="mg-kpi-sub">Immediate FEFO</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-md-2">
+    <a href="{{ url_for('intelligence.expiry', bucket='within_15') }}" class="text-decoration-none">
+      <div class="mg-kpi-card mg-accent-high">
+        <div class="mg-kpi-label">8–15 Days</div>
+        <div class="mg-kpi-value">{{ expiry_data.counts.within_15 }}</div>
+        <div class="mg-kpi-sub">Transfer candidate</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-md-2">
+    <a href="{{ url_for('intelligence.expiry', bucket='within_30') }}" class="text-decoration-none">
+      <div class="mg-kpi-card mg-accent-high">
+        <div class="mg-kpi-label">16–30 Days</div>
+        <div class="mg-kpi-value">{{ expiry_data.counts.within_30 }}</div>
+        <div class="mg-kpi-sub">Monitor closely</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-md-2">
+    <a href="{{ url_for('intelligence.expiry', bucket='within_60') }}" class="text-decoration-none">
+      <div class="mg-kpi-card mg-accent-teal">
+        <div class="mg-kpi-label">31–60 Days</div>
+        <div class="mg-kpi-value">{{ expiry_data.counts.within_60 }}</div>
+        <div class="mg-kpi-sub">Watchlist</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-md-2">
+    <div class="mg-kpi-card mg-accent-navy">
+      <div class="mg-kpi-label">Est. Unused Risk</div>
+      <div class="mg-kpi-value">{{ expiry_data.total_estimated_unused_units }}</div>
+      <div class="mg-kpi-sub">${{ "{:,.2f}".format(expiry_data.total_at_risk_value) }} at risk</div>
+    </div>
+  </div>
+</div>
+
+<div class="mg-card p-3 mb-3">
+  <form method="get" action="{{ url_for('intelligence.expiry') }}" class="row g-2 align-items-end">
+    <div class="col-md-4">
+      <label class="form-label small fw-semibold mb-1">Facility</label>
+      <select name="facility_id" class="form-select form-select-sm">
+        <option value="">All Facilities</option>
+        {% for f in facilities %}
+        <option value="{{ f.id }}" {% if filters.facility_id == f.id %}selected{% endif %}>{{ f.code }} — {{ f.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-4">
+      <label class="form-label small fw-semibold mb-1">Expiry Horizon Bucket</label>
+      <select name="bucket" class="form-select form-select-sm">
+        <option value="all" {% if filters.bucket == 'all' %}selected{% endif %}>All Watchlist &amp; Expired (&le;60d)</option>
+        <option value="expired" {% if filters.bucket == 'expired' %}selected{% endif %}>Expired / Quarantined</option>
+        <option value="within_7" {% if filters.bucket == 'within_7' %}selected{% endif %}>1–7 Days</option>
+        <option value="within_15" {% if filters.bucket == 'within_15' %}selected{% endif %}>8–15 Days</option>
+        <option value="within_30" {% if filters.bucket == 'within_30' %}selected{% endif %}>16–30 Days</option>
+        <option value="within_60" {% if filters.bucket == 'within_60' %}selected{% endif %}>31–60 Days</option>
+      </select>
+    </div>
+    <div class="col-md-4 d-flex gap-2">
+      <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Apply Filter</button>
+      <a href="{{ url_for('intelligence.download_report', report_type='expiry') }}" class="btn btn-outline-primary btn-sm">Export CSV</a>
+    </div>
+  </form>
+</div>
+
+<div class="mg-card">
+  <div class="mg-card-header">
+    <div>
+      <h6 class="mb-0 fw-bold">FEFO Batch Expiry Analysis</h6>
+      <small class="text-muted">Estimated unused units are calculated by simulating FEFO dispensing at each facility's consumption rate. Expired batches are strictly blocked from transfers.</small>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-mg mb-0">
+      <thead>
+        <tr>
+          <th>Horizon</th>
+          <th>Facility</th>
+          <th>Medicine &amp; Batch</th>
+          <th>Qty</th>
+          <th>Daily Usage</th>
+          <th>Est. Unused</th>
+          <th>Value at Risk</th>
+          <th>FEFO Action Recommendation</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in records %}
+        <tr>
+          <td>
+            {% if r.bucket == 'Expired' %}
+              <span class="badge-risk badge-critical">Expired ({{ r.days_to_expiry }}d)</span>
+            {% elif r.days_to_expiry <= 7 %}
+              <span class="badge-risk badge-critical">{{ r.bucket }} ({{ r.days_to_expiry }}d)</span>
+            {% elif r.days_to_expiry <= 15 %}
+              <span class="badge-risk badge-high">{{ r.bucket }} ({{ r.days_to_expiry }}d)</span>
+            {% elif r.days_to_expiry <= 30 %}
+              <span class="badge-risk badge-medium">{{ r.bucket }} ({{ r.days_to_expiry }}d)</span>
+            {% else %}
+              <span class="badge-risk badge-low">{{ r.bucket }} ({{ r.days_to_expiry }}d)</span>
+            {% endif %}
+          </td>
+          <td class="fw-semibold">{{ r.facility_code }}</td>
+          <td>
+            <div class="fw-semibold">{{ r.medicine_code }} • {{ r.batch_number }}</div>
+            <div class="small text-muted">Exp: {{ r.expiry_date }}</div>
+          </td>
+          <td>{{ r.quantity }} {{ r.unit }}</td>
+          <td>{{ r.daily_consumption }}/d</td>
+          <td class="fw-bold {% if r.estimated_unused > 0 %}text-danger{% endif %}">{{ r.estimated_unused }} {{ r.unit }}</td>
+          <td>${{ "{:,.2f}".format(r.value_at_risk) }}</td>
+          <td class="small" style="max-width: 300px;">{{ r.fefo_action }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="mg-empty-state">No batches in this expiry bucket.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

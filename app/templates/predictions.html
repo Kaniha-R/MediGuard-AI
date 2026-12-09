@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Stockout Predictions{% endblock %}
+{% block page_heading %}Predictive Stockout Intelligence{% endblock %}
+
+{% block content %}
+<div class="mg-card p-3 mb-3">
+  <form method="get" action="{{ url_for('intelligence.predictions') }}" class="row g-2 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold mb-1">Search</label>
+      <input type="text" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="Facility or medicine...">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold mb-1">Facility</label>
+      <select name="facility_id" class="form-select form-select-sm">
+        <option value="">All Facilities</option>
+        {% for f in facilities %}
+        <option value="{{ f.id }}" {% if filters.facility_id == f.id %}selected{% endif %}>{{ f.code }} — {{ f.city }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold mb-1">Risk Level</label>
+      <select name="risk" class="form-select form-select-sm">
+        <option value="">All Risk Levels</option>
+        {% for rl in ['Critical', 'High', 'Medium', 'Low'] %}
+        <option value="{{ rl }}" {% if filters.risk == rl %}selected{% endif %}>{{ rl }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Filter Forecast</button>
+      <a href="{{ url_for('intelligence.predictions') }}" class="btn btn-outline-secondary btn-sm">Reset</a>
+    </div>
+  </form>
+</div>
+
+<div class="mg-card">
+  <div class="mg-card-header">
+    <div>
+      <h6 class="mb-0 fw-bold">Transparent Demand &amp; Stockout Forecast ({{ predictions|length }} pairs)</h6>
+      <small class="text-muted">Usable stock excludes expired batches. Zero-consumption items are handled safely without division errors.</small>
+    </div>
+    <a href="{{ url_for('intelligence.download_report', report_type='predictions') }}" class="btn btn-sm btn-outline-primary">Export CSV</a>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-mg mb-0">
+      <thead>
+        <tr>
+          <th>Facility</th>
+          <th>Medicine</th>
+          <th>Usable (Excl. Exp)</th>
+          <th>Daily Forecast</th>
+          <th>Days Remaining</th>
+          <th>Lead-Time Demand</th>
+          <th>Reorder Point</th>
+          <th>Risk</th>
+          <th>Model &amp; Reasoning</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in predictions %}
+        <tr>
+          <td class="fw-semibold"><a href="{{ url_for('inventory.facility_detail', facility_id=p.facility_id) }}" class="text-decoration-none">{{ p.facility_code }}</a></td>
+          <td>
+            <a href="{{ url_for('inventory.medicine_detail', medicine_id=p.medicine_id) }}" class="fw-semibold text-decoration-none">{{ p.medicine_code }}</a>
+            <div class="small text-muted">{{ p.medicine_name }}</div>
+          </td>
+          <td>
+            <span class="fw-semibold">{{ p.usable_stock }} {{ p.unit }}</span>
+            {% if p.expired_stock > 0 %}
+            <div class="small text-danger">{{ p.expired_stock }} expired excl.</div>
+            {% endif %}
+          </td>
+          <td>
+            <strong>{{ "%.2f"|format(p.effective_daily_demand) }}/d</strong>
+            <div class="small text-muted">30d avg: {{ "%.2f"|format(p.avg_daily_consumption) }}/d</div>
+          </td>
+          <td>
+            {% if p.days_remaining is not none %}
+              <strong>{{ p.days_remaining }}d</strong>
+              <div class="small text-muted">{{ p.predicted_stockout_date }}</div>
+            {% else %}
+              <span class="text-muted">N/A (0/day)</span>
+            {% endif %}
+          </td>
+          <td>{{ "%.1f"|format(p.lead_time_demand) }} <small class="text-muted">({{ p.supplier_lead_time_days }}d)</small></td>
+          <td>{{ "%.1f"|format(p.reorder_point) }} <small class="text-muted">(SS {{ p.safety_stock }})</small></td>
+          <td><span class="badge-risk badge-{{ p.risk_level|lower }}">{{ p.risk_level }}</span></td>
+          <td style="max-width: 280px;">
+            <div class="small">{{ p.risk_reason }}</div>
+            <div class="small text-muted mt-1">
+              {{ p.model_method }}
+              {% if p.model_mae is not none %} • MAE: {{ p.model_mae }}{% endif %}
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="mg-empty-state">No stockout predictions match your filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

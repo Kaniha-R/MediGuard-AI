@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block title %}Redistribution Center{% endblock %}
+{% block page_heading %}Smart Redistribution Center{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <div class="btn-group btn-group-sm" role="group">
+      {% for st in ['all', 'pending', 'approved', 'completed', 'rejected'] %}
+      <a href="{{ url_for('intelligence.redistribution', status=st) }}"
+         class="btn {% if status_filter == st %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+        {{ st|title }} ({{ counts[st] }})
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('intelligence.download_report', report_type='redistribution') }}" class="btn btn-sm btn-outline-primary">Export CSV</a>
+    {% if demo_user.can_write %}
+    <form method="post" action="{{ url_for('intelligence.generate_redistribution') }}" data-loading="1">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-sm btn-primary fw-semibold">
+        Run Redistribution Engine
+      </button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="alert alert-info py-2 small mb-3">
+  <strong>Human-in-the-Loop Governance:</strong> Proposals never auto-execute. Completing an approved transfer deducts FEFO source batches and creates a matching destination batch preserving original expiry dates.
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="mg-card">
+      <div class="mg-card-header">
+        <h6 class="mb-0 fw-bold">Transfer Proposals ({{ proposals|length }})</h6>
+      </div>
+      <div class="p-3">
+        {% if proposals %}
+        <div class="d-flex flex-column gap-3">
+          {% for p in proposals %}
+          {% set calc = p.calculation_details %}
+          <div class="border rounded-3 p-3 bg-white shadow-sm">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+              <div>
+                <span class="fw-bold text-dark">{{ p.proposal_code }}</span>
+                <span class="badge-risk badge-{{ p.urgency|lower }} ms-1">{{ p.urgency }}</span>
+                <span class="badge-risk badge-status-{{ p.status }} ms-1">{{ p.status|title }}</span>
+              </div>
+              <div class="small text-muted">Created {{ p.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
+            </div>
+
+            <div class="row g-2 align-items-center mb-2">
+              <div class="col-md-5">
+                <div class="fw-semibold text-primary">
+                  {{ p.source_facility.code }} &rarr; {{ p.destination_facility.code }}
+                </div>
+                <div class="small text-muted">{{ p.source_facility.city }} to {{ p.destination_facility.city }} ({{ p.distance_km }} km, {{ p.estimated_transit_days }}d transit)</div>
+              </div>
+              <div class="col-md-4">
+                <div class="fw-bold">{{ p.medicine.code }} — {{ p.quantity }} {{ p.medicine.unit }}</div>
+                <div class="small text-muted">{{ p.medicine.name }}</div>
+              </div>
+              <div class="col-md-3 text-md-end">
+                {% if demo_user.can_write %}
+                  {% if p.status == 'pending' %}
+                  <button type="button" class="btn btn-sm btn-success"
+                          data-bs-toggle="modal" data-bs-target="#actionConfirmModal"
+                          data-confirm-action="1"
+                          data-action-url="{{ url_for('intelligence.change_proposal_status', proposal_id=p.id) }}"
+                          data-status="approved"
+                          data-title="Approve Transfer Proposal {{ p.proposal_code }}"
+                          data-message="Approve transferring {{ p.quantity }} {{ p.medicine.unit }} of {{ p.medicine.code }} from {{ p.source_facility.code }} to {{ p.destination_facility.code }}?"
+                          data-btn-class="btn-success"
+                          data-btn-text="Approve Proposal">Approve</button>
+                  <button type="button" class="btn btn-sm btn-outline-danger"
+                          data-bs-toggle="modal" data-bs-target="#actionConfirmModal"
+                          data-confirm-action="1"
+                          data-action-url="{{ url_for('intelligence.change_proposal_status', proposal_id=p.id) }}"
+                          data-status="rejected"
+                          data-title="Reject Proposal {{ p.proposal_code }}"
+                          data-message="Reject transfer proposal {{ p.proposal_code }} and release reserved surplus?"
+                          data-btn-class="btn-danger"
+                          data-btn-text="Reject">Reject</button>
+                  {% elif p.status == 'approved' %}
+                  <button type="button" class="btn btn-sm btn-primary"
+                          data-bs-toggle="modal" data-bs-target="#actionConfirmModal"
+                          data-confirm-action="1"
+                          data-action-url="{{ url_for('intelligence.change_proposal_status', proposal_id=p.id) }}"
+                          data-status="completed"
+                          data-title="Complete &amp; Execute Transfer {{ p.proposal_code }}"
+                          data-message="Confirm physical dispatch and receipt? This will deduct {{ p.quantity }} {{ p.medicine.unit }} from {{ p.source_facility.code }} FEFO batch(es) and credit {{ p.destination_facility.code }}."
+                          data-btn-class="btn-primary"
+                          data-btn-text="Complete Transfer">Complete</button>
+                  <button type="button" class="btn btn-sm btn-outline-danger"
+                          data-bs-toggle="modal" data-bs-target="#actionConfirmModal"
+                          data-confirm-action="1"
+                          data-action-url="{{ url_for('intelligence.change_proposal_status', proposal_id=p.id) }}"
+                          data-status="rejected"
+                          data-title="Cancel Approved Proposal {{ p.proposal_code }}"
+                          data-message="Reject this approved transfer before dispatch?"
+                          data-btn-class="btn-danger"
+                          data-btn-text="Reject">Reject</button>
+                  {% endif %}
+                {% endif %}
+              </div>
+            </div>
+
+            <p class="small mb-2">{{ p.reason }}</p>
+
+            <!-- Transparent Calculation Breakdown -->
+            <div class="bg-light rounded p-2 small">
+              <strong>Calculation Details:</strong>
+              Source Usable: {{ calc.get('source_usable_stock', '—') }} (Safety Reserved: {{ calc.get('source_safety_stock', '—') }}, Transferable Surplus: {{ calc.get('source_transferable_surplus_before', '—') }}) •
+              Recipient Usable: {{ calc.get('destination_usable_stock', '—') }} (Reorder Point: {{ calc.get('destination_reorder_point', '—') }}, Shortage: {{ calc.get('destination_shortage_before', '—') }})
+              {% if p.batch_allocations %}
+              <div class="mt-1">
+                <strong>FEFO Batches Allocated:</strong>
+                {% for al in p.batch_allocations %}
+                  <span class="badge bg-white text-dark border">{{ al.batch_number }}: {{ al.qty }} units (exp {{ al.expiry_date }})</span>
+                {% endfor %}
+              </div>
+              {% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="mg-empty-state">No transfer proposals in this status view.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="mg-card">
+      <div class="mg-card-header">
+        <h6 class="mb-0 fw-bold">Transfer Audit History</h6>
+      </div>
+      <div class="p-3">
+        {% if audit_logs %}
+        <div class="d-flex flex-column gap-2">
+          {% for log in audit_logs %}
+          <div class="border-start border-3 border-primary ps-2 py-1 small">
+            <div class="fw-semibold">{{ log.action }} <span class="text-muted fw-normal">• {{ log.created_at.strftime('%m-%d %H:%M') }}</span></div>
+            <div class="text-muted">{{ log.details }}</div>
+            <div class="text-muted" style="font-size: 0.74rem;">Actor: {{ log.actor }}</div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="mg-empty-state">No transfer audit history yet.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

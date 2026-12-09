@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Reports &amp; Exports{% endblock %}
+{% block page_heading %}Supply Chain Reports &amp; Audit Exports{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+  {% for card in report_cards %}
+  <div class="col-md-6 col-xl-4">
+    <div class="mg-card h-100 p-3 d-flex flex-column">
+      <h6 class="fw-bold mb-1">{{ card.title }}</h6>
+      <p class="small text-muted flex-grow-1">{{ card.description }}</p>
+      <a href="{{ url_for('intelligence.download_report', report_type=card.key) }}" class="btn btn-sm btn-outline-primary fw-semibold">
+        Download CSV Report
+      </a>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="mg-card">
+  <div class="mg-card-header">
+    <h6 class="mb-0 fw-bold">Recent System Audit Trail</h6>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-mg mb-0">
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Entity</th>
+          <th>Action</th>
+          <th>Actor</th>
+          <th>Details</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in recent_logs %}
+        <tr>
+          <td class="small text-muted">{{ log.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+          <td><span class="badge bg-light text-dark border">{{ log.entity_type }}</span></td>
+          <td class="fw-semibold">{{ log.action }}</td>
+          <td class="small">{{ log.actor }}</td>
+          <td class="small">{{ log.details }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Settings &amp; About{% endblock %}
+{% block page_heading %}Settings, Methodology &amp; Prototype Notice{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="mg-card p-4 mb-4">
+      <h5 class="fw-bold mb-2">Supply-Chain Simulation Parameters</h5>
+      <p class="small text-muted mb-3">Tune network constraints used dynamically by the prediction, redistribution, and expiry engines.</p>
+      <form method="post" action="{{ url_for('main.settings') }}" data-loading="1">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Maximum Feasible Transport Distance (km)</label>
+          <input type="number" step="1" name="max_transport_distance_km" class="form-control" value="{{ settings.get('max_transport_distance_km', '350') }}" {% if not demo_user.can_write %}disabled{% endif %}>
+          <div class="form-text">Routes exceeding this distance are rejected by the redistribution engine.</div>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Demand Forecasting Lookback Window (days)</label>
+          <input type="number" name="prediction_lookback_days" class="form-control" value="{{ settings.get('prediction_lookback_days', '30') }}" {% if not demo_user.can_write %}disabled{% endif %}>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Minimum Destination Shelf Life After Transit (days)</label>
+          <input type="number" name="min_destination_shelf_life_days" class="form-control" value="{{ settings.get('min_destination_shelf_life_days', '3') }}" {% if not demo_user.can_write %}disabled{% endif %}>
+        </div>
+        {% if demo_user.can_write %}
+        <button type="submit" class="btn btn-primary fw-semibold">Save Simulation Parameters</button>
+        {% endif %}
+      </form>
+    </div>
+
+    {% if demo_user.can_write %}
+    <div class="mg-card p-4">
+      <h5 class="fw-bold mb-2">Demo Scenario Controls</h5>
+      <p class="small text-muted mb-3">
+        Restore the seeded multi-facility dataset (Facilities A, B, C, D, E and Medicines X, Y, Z + 8 essentials),
+        resetting Medicine X to A=5, B=100, C=20 and regenerating proposals.
+      </p>
+      <form method="post" action="{{ url_for('main.reset_demo') }}" data-loading="1">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ url_for('main.dashboard') }}">
+        <button type="submit" class="btn btn-outline-primary fw-semibold">Restore Seeded Demo Scenario</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="col-lg-6">
+    <div class="mg-card p-4 mb-4">
+      <h5 class="fw-bold mb-2">About MediGuard AI</h5>
+      <p class="small">
+        <strong>MediGuard AI</strong> is an intelligent medicine supply &amp; shortage prediction decision-support prototype
+        designed to demonstrate proactive stockout prevention, FEFO expiry governance, and surplus redistribution across healthcare facilities.
+      </p>
+      <ul class="small mb-3">
+        <li><strong>Usable Stock Rule:</strong> Strictly excludes expired and quarantined batches.</li>
+        <li><strong>Demand Forecasting:</strong> Uses Scikit-learn Ridge Regression (time trend + weekly seasonality) when &ge;14 days of history exist, with honest holdout/residual MAE and safe fallback to moving average.</li>
+        <li><strong>Redistribution Constraints:</strong> Preserves source safety stock, enforces FEFO batch priority, checks transport distance &amp; transit shelf life, and caps transfer quantity at recipient usability before expiry.</li>
+        <li><strong>Procurement Formula:</strong> <code>max(0, ceil((LeadTimeDemand + SafetyStock) - (Usable + ConfirmedIncoming)))</code> with duplicate prevention.</li>
+        <li><strong>AI Explainer:</strong> Offline-first deterministic rule-based engine; optional Gemini API support via <code>GEMINI_API_KEY</code>.</li>
+      </ul>
+      <div class="alert alert-warning small mb-0">
+        <strong>Prototype Disclaimer:</strong> All facility names, stock counts, consumption curves, and prices are simulated for demonstration. Do not deploy directly for clinical or hospital operations without regulatory validation, production authentication, and ERP integration.
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

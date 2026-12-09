@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Procurement Planner{% endblock %}
+{% block page_heading %}Procurement Planning &amp; Reorder Intelligence{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div class="btn-group btn-group-sm" role="group">
+    {% for st in ['all', 'recommended', 'ordered', 'received', 'cancelled'] %}
+    <a href="{{ url_for('intelligence.procurement', status=st) }}"
+       class="btn {% if status_filter == st %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+      {{ st|title }} ({{ counts[st] }})
+    </a>
+    {% endfor %}
+  </div>
+  <div class="d-flex align-items-center gap-2">
+    <span class="badge bg-light text-dark border py-2 px-3">Open Est. Spend: <strong>${{ "{:,.2f}".format(total_open_cost) }}</strong></span>
+    <a href="{{ url_for('intelligence.download_report', report_type='procurement') }}" class="btn btn-sm btn-outline-primary">Export CSV</a>
+    {% if demo_user.can_write %}
+    <form method="post" action="{{ url_for('intelligence.generate_procurement') }}" data-loading="1">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-sm btn-primary fw-semibold">Generate Procurement Plan</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="mg-card mb-4">
+  <div class="mg-card-header">
+    <div>
+      <h6 class="mb-0 fw-bold">Reorder Recommendations</h6>
+      <small class="text-muted">Formula: Reorder Qty = (Lead-Time Demand + Safety Stock) - (Usable Stock + Confirmed Incoming). Duplicate orders for open shortages are automatically prevented.</small>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-mg mb-0">
+      <thead>
+        <tr>
+          <th>Code</th>
+          <th>Facility &amp; Medicine</th>
+          <th>Reorder Qty</th>
+          <th>Calculation Breakdown</th>
+          <th>Reorder By</th>
+          <th>Est. Cost</th>
+          <th>Urgency &amp; Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in recommendations %}
+        {% set calc = r.calculation_details %}
+        <tr>
+          <td class="fw-bold">{{ r.recommendation_code }}</td>
+          <td>
+            <div class="fw-semibold">{{ r.facility.code }} • {{ r.medicine.code }}</div>
+            <div class="small text-muted">{{ r.medicine.name }}</div>
+          </td>
+          <td class="fs-6 fw-bold text-primary">{{ r.recommended_quantity }} {{ r.medicine.unit }}</td>
+          <td class="small" style="max-width: 300px;">
+            <div>ROP: {{ "%.1f"|format(r.reorder_point) }} ({{ "%.1f"|format(r.lead_time_demand) }} LTD + {{ r.safety_stock|int }} SS)</div>
+            <div class="text-muted">Usable: {{ r.current_usable_stock|int }} + Incoming: {{ r.confirmed_incoming_stock|int }}</div>
+            {% if calc.get('inbound_transfer_qty', 0) > 0 %}
+            <div class="text-info fw-semibold">Note: {{ calc.get('inbound_transfer_qty') }} units in pending/approved transfers</div>
+            {% endif %}
+          </td>
+          <td>{{ r.expected_reorder_date }}</td>
+          <td>${{ "{:,.2f}".format(r.estimated_cost) }}</td>
+          <td>
+            <span class="badge-risk badge-{{ r.urgency|lower }}">{{ r.urgency }}</span>
+            <span class="badge bg-light text-dark border ms-1">{{ r.status|title }}</span>
+          </td>
+          <td>
+            {% if demo_user.can_write %}
+              {% if r.status == 'recommended' %}
+              <button type="button" class="btn btn-sm btn-primary"
+                      data-bs-toggle="modal" data-bs-target="#actionConfirmModal"
+                      data-confirm-action="1"
+                      data-action-url="{{ url_for('intelligence.change_procurement_status', rec_id=r.id) }}"
+                      data-status="ordered"
+                      data-title="Place Purchase Order {{ r.recommendation_code }}"
+                      data-message="Mark {{ r.recommended_quantity }} {{ r.medicine.unit }} of {{ r.medicine.code }} for {{ r.facility.code }} as Ordered? This updates confirmed incoming stock."
+                      data-btn-class="btn-primary"
+                      data-btn-text="Mark Ordered">Mark Ordered</button>
+              <button type="button" class="btn btn-sm btn-outline-danger"
+                      data-bs-toggle="modal" data-bs-target="#actionConfirmModal"
+                      data-confirm-action="1"
+                      data-action-url="{{ url_for('intelligence.change_procurement_status', rec_id=r.id) }}"
+                      data-status="cancelled"
+                      data-title="Cancel Procurement {{ r.recommendation_code }}"
+                      data-message="Cancel this procurement recommendation?"
+                      data-btn-class="btn-danger"
+                      data-btn-text="Cancel Plan">Cancel</button>
+              {% elif r.status == 'ordered' %}
+              <button type="button" class="btn btn-sm btn-success"
+                      data-bs-toggle="modal" data-bs-target="#actionConfirmModal"
+                      data-confirm-action="1"
+                      data-action-url="{{ url_for('intelligence.change_procurement_status', rec_id=r.id) }}"
+                      data-status="received"
+                      data-title="Receive Shipment {{ r.recommendation_code }}"
+                      data-message="Confirm receipt of {{ r.recommended_quantity }} {{ r.medicine.unit }} into {{ r.facility.code }} inventory?"
+                      data-btn-class="btn-success"
+                      data-btn-text="Receive Stock">Mark Received</button>
+              {% endif %}
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="mg-empty-state">No procurement recommendations found for this filter.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

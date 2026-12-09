@@ -1,0 +1,296 @@
+{% extends "base.html" %}
+{% block title %}Inventory &amp; Batches{% endblock %}
+{% block page_heading %}Multi-Facility Batch Inventory{% endblock %}
+
+{% block content %}
+<!-- Action Toolbar -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div class="small text-muted">Search, filter, inspect batches, record FEFO dispensing, or add new medicines and stock batches.</div>
+  {% if demo_user.can_write %}
+  <div class="d-flex flex-wrap gap-2">
+    <button class="btn btn-outline-primary btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#dispenseModal">Record FEFO Dispensing</button>
+    <button class="btn btn-outline-secondary btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#addMedicineModal">+ New Medicine</button>
+    <button class="btn btn-primary btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#addBatchModal">+ Add Stock Batch</button>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Filters Form -->
+<div class="mg-card p-3 mb-3">
+  <form method="get" action="{{ url_for('inventory.inventory') }}" class="row g-2 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold mb-1">Search</label>
+      <input type="text" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="Batch, medicine, or facility...">
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Facility</label>
+      <select name="facility_id" class="form-select form-select-sm">
+        <option value="">All Facilities</option>
+        {% for f in facilities %}
+        <option value="{{ f.id }}" {% if filters.facility_id == f.id %}selected{% endif %}>{{ f.code }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Category</label>
+      <select name="category" class="form-select form-select-sm">
+        <option value="">All Categories</option>
+        {% for c in categories %}
+        <option value="{{ c }}" {% if filters.category == c %}selected{% endif %}>{{ c }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Usability Status</label>
+      <select name="status" class="form-select form-select-sm">
+        <option value="all" {% if filters.status == 'all' %}selected{% endif %}>All Batches</option>
+        <option value="usable" {% if filters.status == 'usable' %}selected{% endif %}>Usable Only</option>
+        <option value="near_expiry" {% if filters.status == 'near_expiry' %}selected{% endif %}>Near Expiry (&le;30d)</option>
+        <option value="expired" {% if filters.status == 'expired' %}selected{% endif %}>Expired / Quarantined</option>
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Sort By</label>
+      <select name="sort" class="form-select form-select-sm">
+        <option value="expiry" {% if filters.sort == 'expiry' %}selected{% endif %}>Expiry (FEFO)</option>
+        <option value="qty_desc" {% if filters.sort == 'qty_desc' %}selected{% endif %}>Qty High &rarr; Low</option>
+        <option value="qty_asc" {% if filters.sort == 'qty_asc' %}selected{% endif %}>Qty Low &rarr; High</option>
+        <option value="medicine" {% if filters.sort == 'medicine' %}selected{% endif %}>Medicine Code</option>
+      </select>
+    </div>
+    <div class="col-md-1 d-grid">
+      <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+    </div>
+  </form>
+</div>
+
+<!-- Inventory Table -->
+<div class="mg-card">
+  <div class="table-responsive">
+    <table class="table table-mg mb-0">
+      <thead>
+        <tr>
+          <th>Batch #</th>
+          <th>Facility</th>
+          <th>Medicine</th>
+          <th>Category</th>
+          <th>Quantity</th>
+          <th>Expiry Date</th>
+          <th>Value</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in items %}
+        {% set b = row.batch %}
+        <tr>
+          <td class="fw-semibold">{{ b.batch_number }}</td>
+          <td><a href="{{ url_for('inventory.facility_detail', facility_id=b.facility_id) }}" class="text-decoration-none fw-semibold">{{ b.facility.code }}</a></td>
+          <td>
+            <a href="{{ url_for('inventory.medicine_detail', medicine_id=b.medicine_id) }}" class="text-decoration-none fw-semibold">{{ b.medicine.code }}</a>
+            <div class="small text-muted">{{ b.medicine.name }}</div>
+          </td>
+          <td><span class="badge bg-light text-dark border">{{ b.medicine.category }}</span></td>
+          <td class="fw-semibold">{{ b.quantity }} {{ b.medicine.unit }}</td>
+          <td>
+            {{ b.expiry_date }}
+            <div class="small {% if row.days_to_expiry <= 0 %}text-danger fw-bold{% elif row.days_to_expiry <= 30 %}text-warning fw-semibold{% else %}text-muted{% endif %}">
+              {% if row.days_to_expiry <= 0 %}Expired ({{ row.days_to_expiry }}d){% else %}{{ row.days_to_expiry }} days left{% endif %}
+            </div>
+          </td>
+          <td>${{ "{:,.2f}".format(row.total_value) }}</td>
+          <td>
+            {% if not row.is_usable %}
+              <span class="badge-risk badge-critical">Excluded (Expired)</span>
+            {% elif row.days_to_expiry <= 15 %}
+              <span class="badge-risk badge-high">FEFO Urgent</span>
+            {% elif row.days_to_expiry <= 30 %}
+              <span class="badge-risk badge-medium">Expiring Soon</span>
+            {% else %}
+              <span class="badge-risk badge-low">Usable</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="d-flex gap-1">
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#batchDetailModal" data-batch-id="{{ b.id }}">Details</button>
+              {% if demo_user.can_write and b.status == 'active' and row.days_to_expiry <= 0 %}
+              <form method="post" action="{{ url_for('inventory.quarantine_batch', batch_id=b.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm btn-outline-danger">Quarantine</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="mg-empty-state">No batches match the selected filters.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if demo_user.can_write %}
+<!-- Add Batch Modal -->
+<div class="modal fade" id="addBatchModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form method="post" action="{{ url_for('inventory.add_batch') }}" data-loading="1">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold">Add Stock Batch</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-2">
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Facility *</label>
+              <select name="facility_id" class="form-select" required>
+                {% for f in facilities %}
+                <option value="{{ f.id }}">{{ f.code }} — {{ f.city }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Medicine *</label>
+              <select name="medicine_id" class="form-select" required>
+                {% for m in medicines %}
+                <option value="{{ m.id }}">{{ m.code }} — {{ m.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Batch Number *</label>
+              <input type="text" name="batch_number" class="form-control" placeholder="BATCH-2612" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Quantity *</label>
+              <input type="number" name="quantity" class="form-control" min="1" value="50" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Expiry Date *</label>
+              <input type="date" name="expiry_date" class="form-control" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Supplier Name</label>
+              <input type="text" name="supplier_name" class="form-control" value="Simulated Pharma Co.">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Facility Safety Stock</label>
+              <input type="number" name="safety_stock" class="form-control" min="0" value="15">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Supplier Lead Time (days)</label>
+              <input type="number" name="lead_time_days" class="form-control" min="1" value="7">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Batch</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Add Medicine Modal -->
+<div class="modal fade" id="addMedicineModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form method="post" action="{{ url_for('inventory.add_medicine') }}" data-loading="1">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold">Add Medicine to Catalog</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-2">
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Code *</label>
+              <input type="text" name="code" class="form-control" placeholder="MED-012" required>
+            </div>
+            <div class="col-md-8">
+              <label class="form-label small fw-semibold">Name *</label>
+              <input type="text" name="name" class="form-control" placeholder="Azithromycin 500mg" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Category</label>
+              <input type="text" name="category" class="form-control" value="Antibiotic">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Dosage Form</label>
+              <input type="text" name="dosage_form" class="form-control" value="Tablets">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Unit</label>
+              <input type="text" name="unit" class="form-control" value="packs">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Unit Cost ($)</label>
+              <input type="number" step="0.01" name="unit_cost" class="form-control" value="10.00">
+            </div>
+            <div class="col-12">
+              <label class="form-label small fw-semibold">Storage Condition</label>
+              <select name="storage_condition" class="form-select">
+                <option value="Room Temp (15-25°C)">Room Temp (15-25°C)</option>
+                <option value="Cold Chain (2-8°C)">Cold Chain (2-8°C)</option>
+              </select>
+            </div>
+            <div class="col-12">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="is_essential" id="essCheck" checked>
+                <label class="form-check-label small" for="essCheck">Essential Medicine</label>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create Medicine</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- FEFO Dispense Modal -->
+<div class="modal fade" id="dispenseModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form method="post" action="{{ url_for('inventory.record_consumption') }}" data-loading="1">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold">Record FEFO Consumption</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-muted">Deducts stock automatically from the earliest non-expired batch (FEFO) and updates consumption history.</p>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Facility</label>
+            <select name="facility_id" class="form-select" required>
+              {% for f in facilities %}<option value="{{ f.id }}">{{ f.code }} — {{ f.name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Medicine</label>
+            <select name="medicine_id" class="form-select" required>
+              {% for m in medicines %}<option value="{{ m.id }}">{{ m.code }} — {{ m.name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Units Dispensed</label>
+            <input type="number" name="quantity" class="form-control" min="1" value="1" required>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Record Dispensing</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

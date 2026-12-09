@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}{{ facility.code }}{% endblock %}
+{% block page_heading %}{{ facility.name }}{% endblock %}
+
+{% block content %}
+<div class="mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <div>
+    <span class="badge bg-primary-subtle text-primary">{{ facility.code }}</span>
+    <span class="text-muted ms-2">{{ facility.facility_type }} • {{ facility.city }}, {{ facility.region }} • Capacity: {{ "{:,}".format(facility.storage_capacity_units) }} units</span>
+  </div>
+  <a href="{{ url_for('inventory.facilities') }}" class="btn btn-sm btn-outline-secondary">&larr; All Facilities</a>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="mg-card">
+      <div class="mg-card-header">
+        <h6 class="mb-0 fw-bold">Medicine Stock &amp; Risk Forecast at {{ facility.code }}</h6>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-mg mb-0">
+          <thead>
+            <tr>
+              <th>Medicine</th>
+              <th>Usable</th>
+              <th>Safety</th>
+              <th>Daily Demand</th>
+              <th>Days Left</th>
+              <th>Risk</th>
+              <th>AI Brief</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in predictions %}
+            <tr>
+              <td>
+                <a href="{{ url_for('inventory.medicine_detail', medicine_id=p.medicine_id) }}" class="fw-semibold text-decoration-none">{{ p.medicine_code }}</a>
+                <div class="small text-muted">{{ p.medicine_name }}</div>
+              </td>
+              <td>{{ p.usable_stock }} {{ p.unit }}</td>
+              <td>{{ p.safety_stock }}</td>
+              <td>{{ "%.2f"|format(p.effective_daily_demand) }}/d</td>
+              <td>{{ p.days_remaining if p.days_remaining is not none else 'N/A' }}</td>
+              <td><span class="badge-risk badge-{{ p.risk_level|lower }}">{{ p.risk_level }}</span></td>
+              <td>
+                <a href="{{ url_for('intelligence.ai_center', facility_id=facility.id, medicine_id=p.medicine_id) }}" class="btn btn-sm btn-outline-primary">Explain</a>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="mg-empty-state">No medicines stocked at this facility yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="mg-card mb-3">
+      <div class="mg-card-header">
+        <h6 class="mb-0 fw-bold">Transport Routes &amp; Distances</h6>
+      </div>
+      <div class="p-3">
+        <ul class="list-group list-group-flush mb-3">
+          {% for d in distances %}
+          {% set peer = d.to_facility if d.from_facility_id == facility.id else d.from_facility %}
+          <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+            <div>
+              <strong>{{ peer.code }}</strong> ({{ peer.city }})
+              <div class="small text-muted">{{ d.distance_km }} km • {{ d.estimated_transit_days }}d transit</div>
+            </div>
+            {% if d.transport_feasible %}
+              <span class="badge-risk badge-low">Feasible</span>
+            {% else %}
+              <span class="badge-risk badge-critical">Restricted</span>
+            {% endif %}
+          </li>
+          {% else %}
+          <li class="list-group-item px-0 text-muted small">No explicit routes configured.</li>
+          {% endfor %}
+        </ul>
+
+        {% if demo_user.can_write and other_facilities %}
+        <form method="post" action="{{ url_for('inventory.facility_detail', facility_id=facility.id) }}" class="border-top pt-3" data-loading="1">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="save_distance">
+          <div class="small fw-bold mb-2">Add / Update Route Distance</div>
+          <div class="mb-2">
+            <select name="other_facility_id" class="form-select form-select-sm" required>
+              {% for of in other_facilities %}
+              <option value="{{ of.id }}">{{ of.code }} — {{ of.city }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="row g-2 mb-2">
+            <div class="col-6">
+              <input type="number" step="0.1" name="distance_km" class="form-control form-control-sm" placeholder="Distance km" required>
+            </div>
+            <div class="col-6">
+              <input type="number" name="transit_days" class="form-control form-control-sm" value="1" min="1" required>
+            </div>
+          </div>
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" name="transport_feasible" id="feasibleCheck" checked>
+            <label class="form-check-label small" for="feasibleCheck">Transport Feasible</label>
+          </div>
+          <button type="submit" class="btn btn-sm btn-primary w-100">Save Route</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="mg-card">
+  <div class="mg-card-header">
+    <h6 class="mb-0 fw-bold">Batches at {{ facility.code }}</h6>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-mg mb-0">
+      <thead>
+        <tr>
+          <th>Batch</th>
+          <th>Medicine</th>
+          <th>Quantity</th>
+          <th>Expiry Date</th>
+          <th>Status</th>
+          <th>Details</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in batches %}
+        {% set dte = b.days_to_expiry(today) %}
+        <tr>
+          <td class="fw-semibold">{{ b.batch_number }}</td>
+          <td>{{ b.medicine.code }} — {{ b.medicine.name }}</td>
+          <td>{{ b.quantity }} {{ b.medicine.unit }}</td>
+          <td>{{ b.expiry_date }} ({{ dte }}d)</td>
+          <td>
+            {% if b.status == 'active' and dte > 0 %}
+              <span class="badge-risk badge-low">Usable</span>
+            {% else %}
+              <span class="badge-risk badge-critical">Expired / Quarantined</span>
+            {% endif %}
+          </td>
+          <td>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#batchDetailModal" data-batch-id="{{ b.id }}">Inspect</button>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="mg-empty-state">No active batches at this facility.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

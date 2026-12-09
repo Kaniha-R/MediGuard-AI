@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Facilities{% endblock %}
+{% block page_heading %}Healthcare Facilities Network{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <p class="text-muted mb-0">Manage hospitals, clinics, and regional depots across the simulated supply network.</p>
+  {% if demo_user.can_write %}
+  <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addFacilityModal">+ Add Facility</button>
+  {% endif %}
+</div>
+
+<div class="row g-3">
+  {% for f in facilities %}
+  {% set st = fac_stats.get(f.id, {}) %}
+  <div class="col-md-6 col-xl-4">
+    <div class="mg-card h-100 d-flex flex-column">
+      <div class="p-3 border-bottom d-flex justify-content-between align-items-start">
+        <div>
+          <span class="badge bg-primary-subtle text-primary border border-primary-subtle mb-1">{{ f.code }} • {{ f.facility_type }}</span>
+          <h6 class="fw-bold mb-0">{{ f.name }}</h6>
+          <small class="text-muted">{{ f.city }}, {{ f.region }}</small>
+        </div>
+        {% if st.critical_count > 0 %}
+          <span class="badge-risk badge-critical">{{ st.critical_count }} Critical</span>
+        {% elif st.high_count > 0 %}
+          <span class="badge-risk badge-high">{{ st.high_count }} High Risk</span>
+        {% else %}
+          <span class="badge-risk badge-low">Stable</span>
+        {% endif %}
+      </div>
+      <div class="p-3 flex-grow-1">
+        <div class="row g-2 text-center mb-3">
+          <div class="col-4">
+            <div class="p-2 bg-light rounded">
+              <div class="small text-muted">Medicines</div>
+              <div class="fw-bold">{{ st.medicines_count or 0 }}</div>
+            </div>
+          </div>
+          <div class="col-4">
+            <div class="p-2 bg-light rounded">
+              <div class="small text-muted">Usable Units</div>
+              <div class="fw-bold">{{ st.usable_units or 0 }}</div>
+            </div>
+          </div>
+          <div class="col-4">
+            <div class="p-2 bg-light rounded">
+              <div class="small text-muted">Value</div>
+              <div class="fw-bold">${{ "{:,.0f}".format(st.inventory_value or 0) }}</div>
+            </div>
+          </div>
+        </div>
+        <div class="small text-muted">
+          <div>Capacity: {{ "{:,}".format(f.storage_capacity_units) }} units</div>
+          <div>Contact: {{ f.contact_person }} ({{ f.contact_phone }})</div>
+        </div>
+      </div>
+      <div class="p-3 border-top bg-light d-flex justify-content-between align-items-center">
+        <a href="{{ url_for('inventory.facility_detail', facility_id=f.id) }}" class="btn btn-sm btn-outline-primary fw-semibold">
+          Inspect Facility &amp; Routes
+        </a>
+        <a href="{{ url_for('inventory.inventory', facility_id=f.id) }}" class="small text-decoration-none">View Batches &rarr;</a>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{% if demo_user.can_write %}
+<div class="modal fade" id="addFacilityModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form method="post" action="{{ url_for('inventory.facilities') }}" data-loading="1">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold">Add New Facility</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-2">
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Code *</label>
+              <input type="text" name="code" class="form-control" placeholder="FAC-F" required>
+            </div>
+            <div class="col-md-8">
+              <label class="form-label small fw-semibold">Facility Name *</label>
+              <input type="text" name="name" class="form-control" placeholder="Westbay Rural Clinic" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Type</label>
+              <select name="facility_type" class="form-select">
+                <option value="Clinic">Clinic</option>
+                <option value="General Hospital">General Hospital</option>
+                <option value="Primary Health Center">Primary Health Center</option>
+                <option value="Regional Depot">Regional Depot</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">City *</label>
+              <input type="text" name="city" class="form-control" placeholder="Westbay" required>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Region</label>
+              <input type="text" name="region" class="form-control" value="Metro District">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Storage Capacity</label>
+              <input type="number" name="storage_capacity_units" class="form-control" value="3000" min="1">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Link Route To</label>
+              <select name="link_facility_id" class="form-select">
+                <option value="">-- Optional --</option>
+                {% for f in facilities %}
+                <option value="{{ f.id }}">{{ f.code }} ({{ f.city }})</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold">Route Distance (km)</label>
+              <input type="number" step="0.1" name="link_distance_km" class="form-control" placeholder="45">
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create Facility</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

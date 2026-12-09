@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_heading %}Supply Chain Command Dashboard{% endblock %}
+
+{% block content %}
+<!-- KPI Summary Grid -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-xl-2">
+    <div class="mg-kpi-card mg-accent-navy">
+      <div class="mg-kpi-label">Facilities</div>
+      <div class="mg-kpi-value">{{ total_facilities }}</div>
+      <div class="mg-kpi-sub">Active network sites</div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-2">
+    <div class="mg-kpi-card mg-accent-blue">
+      <div class="mg-kpi-label">Medicines Tracked</div>
+      <div class="mg-kpi-value">{{ total_medicines }}</div>
+      <div class="mg-kpi-sub">{{ total_usable_units }} usable units</div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-2">
+    <div class="mg-kpi-card mg-accent-critical">
+      <div class="mg-kpi-label">Critical Stockouts</div>
+      <div class="mg-kpi-value text-danger">{{ critical_count }}</div>
+      <div class="mg-kpi-sub">+ {{ high_count }} High risk alerts</div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-2">
+    <div class="mg-kpi-card mg-accent-high">
+      <div class="mg-kpi-label">Near-Expiry Batches</div>
+      <div class="mg-kpi-value" style="color: #ea580c;">{{ near_expiry_count }}</div>
+      <div class="mg-kpi-sub">{{ expired_count }} expired excluded</div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-2">
+    <div class="mg-kpi-card mg-accent-teal">
+      <div class="mg-kpi-label">Redistributions</div>
+      <div class="mg-kpi-value text-teal" style="color: #0d9488;">{{ redistribution_count }}</div>
+      <div class="mg-kpi-sub">Pending review</div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-2">
+    <div class="mg-kpi-card mg-accent-blue">
+      <div class="mg-kpi-label">Procurement &amp; Value</div>
+      <div class="mg-kpi-value">{{ procurement_count }}</div>
+      <div class="mg-kpi-sub">${{ "{:,.2f}".format(total_inventory_value) }} usable value</div>
+    </div>
+  </div>
+</div>
+
+<!-- Seeded Demo Scenario Spotlight -->
+{% if demo_spotlight %}
+<div class="mg-spotlight mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <span class="badge bg-info text-dark mb-1">Live Seeded Demo Scenario</span>
+      <h5 class="mb-0 fw-bold">{{ demo_spotlight.medicine.name }} — Dynamic Surplus-to-Shortage Matching</h5>
+      <div class="small opacity-75">
+        Real-time dynamic calculation across Facilities A, B, and C (no hardcoded transfer quantities)
+      </div>
+    </div>
+    <div class="d-flex gap-2">
+      <a href="{{ url_for('intelligence.redistribution') }}" class="btn btn-light btn-sm fw-semibold">
+        Open Redistribution Center
+      </a>
+      <a href="{{ url_for('intelligence.ai_center', facility_id=demo_spotlight.fac_a.facility_id, medicine_id=demo_spotlight.medicine.id) }}" class="btn btn-outline-light btn-sm">
+        Explain Decision
+      </a>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-md-3">
+      <div class="mg-spotlight-tile h-100">
+        <div class="small text-info fw-semibold">Facility A (Recipient)</div>
+        <div class="fs-4 fw-bold">{{ demo_spotlight.fac_a.usable_stock }} {{ demo_spotlight.medicine.unit }}</div>
+        <div class="small">
+          Usage: {{ demo_spotlight.fac_a.effective_daily_demand }}/day •
+          <strong>{{ demo_spotlight.fac_a.days_remaining }}d left</strong>
+          <span class="badge bg-danger ms-1">{{ demo_spotlight.fac_a.risk_level }}</span>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="mg-spotlight-tile h-100">
+        <div class="small text-info fw-semibold">Facility B (Surplus Source)</div>
+        <div class="fs-4 fw-bold">{{ demo_spotlight.fac_b.usable_stock }} {{ demo_spotlight.medicine.unit }}</div>
+        <div class="small">
+          Safety stock: {{ demo_spotlight.fac_b.safety_stock }} •
+          Near-expiry FEFO: {{ demo_spotlight.fac_b.days_to_nearest_expiry }}d left
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="mg-spotlight-tile h-100">
+        <div class="small text-info fw-semibold">Facility C (Balanced)</div>
+        <div class="fs-4 fw-bold">{{ demo_spotlight.fac_c.usable_stock }} {{ demo_spotlight.medicine.unit }}</div>
+        <div class="small">
+          {{ demo_spotlight.fac_c.days_remaining }}d coverage • Status: {{ demo_spotlight.fac_c.risk_level }}
+        </div>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="mg-spotlight-tile h-100">
+        <div class="small text-warning fw-semibold">Engine Recommendation</div>
+        {% if demo_spotlight.proposal %}
+          <div class="fs-5 fw-bold">
+            Transfer {{ demo_spotlight.proposal.quantity }} {{ demo_spotlight.medicine.unit }} (B &rarr; A)
+          </div>
+          <div class="small">
+            Code: {{ demo_spotlight.proposal.proposal_code }} • Status: <strong>{{ demo_spotlight.proposal.status|title }}</strong>
+          </div>
+        {% else %}
+          <div class="small">No active B &rarr; A proposal. Click Generate in Redistribution Center.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- Charts Row -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-4">
+    <div class="mg-card h-100">
+      <div class="mg-card-header">
+        <h6 class="mb-0 fw-bold">Stockout Risk Health</h6>
+        <a href="{{ url_for('intelligence.predictions') }}" class="small text-decoration-none">View All</a>
+      </div>
+      <div class="p-3">
+        <div class="chart-container">
+          <canvas id="riskDistributionChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="mg-card h-100">
+      <div class="mg-card-header">
+        <h6 class="mb-0 fw-bold">Facility Usable Stock vs Daily Demand</h6>
+        <a href="{{ url_for('inventory.facilities') }}" class="small text-decoration-none">Facilities</a>
+      </div>
+      <div class="p-3">
+        <div class="chart-container">
+          <canvas id="facilityStockDemandChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-3">
+    <div class="mg-card h-100">
+      <div class="mg-card-header">
+        <h6 class="mb-0 fw-bold">Expiry Risk Horizon</h6>
+        <a href="{{ url_for('intelligence.expiry') }}" class="small text-decoration-none">FEFO View</a>
+      </div>
+      <div class="p-3">
+        <div class="chart-container">
+          <canvas id="expiryHorizonChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Priority Alerts & Pending Transfers -->
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="mg-card h-100">
+      <div class="mg-card-header">
+        <div>
+          <h6 class="mb-0 fw-bold">Top Priority Stockout Alerts</h6>
+          <small class="text-muted">Sorted by risk level and shortest days remaining</small>
+        </div>
+        <a href="{{ url_for('intelligence.predictions') }}" class="btn btn-sm btn-outline-primary">Full Forecast</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-mg mb-0">
+          <thead>
+            <tr>
+              <th>Facility</th>
+              <th>Medicine</th>
+              <th>Usable</th>
+              <th>Daily Rate</th>
+              <th>Days Left</th>
+              <th>Risk</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in top_alerts %}
+            <tr>
+              <td class="fw-semibold">{{ p.facility_code }}</td>
+              <td>
+                <a href="{{ url_for('inventory.medicine_detail', medicine_id=p.medicine_id) }}" class="text-decoration-none fw-semibold">
+                  {{ p.medicine_code }}
+                </a>
+                <div class="small text-muted">{{ p.medicine_name }}</div>
+              </td>
+              <td>{{ p.usable_stock }} {{ p.unit }}</td>
+              <td>{{ "%.2f"|format(p.effective_daily_demand) }}/d</td>
+              <td>
+                {% if p.days_remaining is not none %}
+                  <strong>{{ p.days_remaining }}d</strong>
+                  <div class="small text-muted">{{ p.predicted_stockout_date }}</div>
+                {% else %}
+                  <span class="text-muted">N/A (0/d)</span>
+                {% endif %}
+              </td>
+              <td>
+                <span class="badge-risk badge-{{ p.risk_level|lower }}">{{ p.risk_level }}</span>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" class="mg-empty-state">No inventory records found.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="mg-card h-100">
+      <div class="mg-card-header">
+        <div>
+          <h6 class="mb-0 fw-bold">Pending Redistribution Proposals</h6>
+          <small class="text-muted">Requires human confirmation before execution</small>
+        </div>
+        <a href="{{ url_for('intelligence.redistribution') }}" class="btn btn-sm btn-outline-teal btn-outline-primary">Manage</a>
+      </div>
+      <div class="p-3">
+        {% if pending_proposals %}
+          <div class="d-flex flex-column gap-2">
+            {% for pr in pending_proposals %}
+            <div class="border rounded-3 p-3 bg-light">
+              <div class="d-flex justify-content-between align-items-start mb-1">
+                <span class="fw-bold text-dark">{{ pr.proposal_code }} • {{ pr.medicine.code }}</span>
+                <span class="badge-risk badge-{{ pr.urgency|lower }}">{{ pr.urgency }}</span>
+              </div>
+              <div class="small mb-1">
+                <strong>{{ pr.source_facility.code }} &rarr; {{ pr.destination_facility.code }}</strong>:
+                <span class="fw-semibold text-primary">{{ pr.quantity }} {{ pr.medicine.unit }}</span>
+                ({{ pr.distance_km }} km, {{ pr.estimated_transit_days }}d transit)
+              </div>
+              <div class="small text-muted">{{ pr.reason }}</div>
+            </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="mg-empty-state">No pending transfer proposals right now.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
